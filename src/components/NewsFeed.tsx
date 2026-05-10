@@ -1,80 +1,135 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import NewsCard from "./NewsCard";
 import { Rss, Zap, TrendingUp, Filter } from "lucide-react";
-
-const mockNews = [
-  {
-    title: "Россия и Китай подписали новое торговое соглашение",
-    translatedTitle: "俄罗斯与中国签署新的贸易协定",
-    source: "RT News",
-    time: "2小时前",
-    category: "经济",
-    热度: 9854,
-    summary: "双方在能源、制造业和农业科技领域达成全面合作伙伴关系，预计年贸易额将突破2000亿美元。",
-  },
-  {
-    title: "Технологический гигант представил новый искусственный интеллект",
-    translatedTitle: "科技巨头发布新型人工智能系统",
-    source: "TASS",
-    time: "3小时前",
-    category: "科技",
-    热度: 8721,
-    summary: "新一代AI系统在自然语言处理和图像识别方面取得重大突破，性能超越现有主流模型。",
-  },
-  {
-    title: "Москва объявила о новых мерах по защите климата",
-    translatedTitle: "莫斯科宣布新的气候保护措施",
-    source: "Russia Today",
-    time: "5小时前",
-    category: "社会",
-    热度: 6543,
-    summary: "俄罗斯政府计划到2030年减少40%碳排放，加大对可再生能源投资力度。",
-  },
-  {
-    title: "Санкционная политика ЕС вызывает разногласия",
-    translatedTitle: "欧盟制裁政策引发内部分歧",
-    source: "Kommersant",
-    time: "6小时前",
-    category: "国际",
-    热度: 5432,
-    summary: "多个欧盟成员国对持续制裁俄罗斯表示担忧，认为制裁效果有限且伤及自身经济。",
-  },
-  {
-    title: "Космическая программа России достигла новых высот",
-    translatedTitle: "俄罗斯航天计划达到新高度",
-    source: "Roscosmos",
-    time: "8小时前",
-    category: "科技",
-    热度: 9876,
-    summary: "俄罗斯成功发射新一代空间站模块，并在国际空间站合作项目中发挥关键作用。",
-  },
-  {
-    title: "Экономисты прогнозируют рост российского рынка",
-    translatedTitle: "经济学家预测俄罗斯市场增长",
-    source: "Vedomosti",
-    time: "10小时前",
-    category: "经济",
-    热度: 4321,
-    summary: "多家国际金融机构上调俄罗斯经济增长预期，预计明年GDP增速将超过3%。",
-  },
-];
+import { Article } from "@/lib/db/types";
 
 const categories = ["全部", "政治", "经济", "科技", "社会", "国际"];
 
+interface NewsItem {
+  title: string;
+  translatedTitle: string;
+  source: string;
+  time: string;
+  category: string;
+  heatScore: number;
+  summary: string;
+  imageUrl?: string;
+}
+
 export default function NewsFeed() {
   const [activeCategory, setActiveCategory] = useState("全部");
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [news, setNews] = useState<NewsItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
 
-  const filteredNews = activeCategory === "全部"
-    ? mockNews
-    : mockNews.filter((news) => news.category === activeCategory);
+  const fetchNews = async (pageNum: number = 1) => {
+    setIsLoading(true);
+    try {
+      const url = new URL("/api/news", window.location.origin);
+      url.searchParams.set("page", pageNum.toString());
+      url.searchParams.set("limit", "12");
+      if (activeCategory !== "全部") {
+        url.searchParams.set("category", activeCategory);
+      }
+
+      const response = await fetch(url.toString());
+      if (!response.ok) throw new Error("Failed to fetch news");
+
+      const data = await response.json();
+      const { articles, pagination } = data;
+
+      // 转换API响应数据为NewsItem格式
+      const formattedNews = articles.map((article: Article) => ({
+        title: article.originalTitle,
+        translatedTitle: article.translatedTitle || article.originalTitle,
+        source: article.sourceId || "未知来源",
+        time: formatTimeAgo(new Date(article.publishedAt || article.createdAt)),
+        category: article.category || "未分类",
+        heatScore: article.heatScore || 0,
+        summary: article.summary || "暂无摘要",
+        imageUrl: article.imageUrl,
+      }));
+
+      if (pageNum === 1) {
+        setNews(formattedNews);
+      } else {
+        setNews((prev) => [...prev, ...formattedNews]);
+      }
+
+      setHasMore(pageNum < pagination.totalPages);
+    } catch (error) {
+      console.error("Error fetching news:", error);
+      // 如果API调用失败，使用降级的mock数据
+      setNews(getFallbackNews());
+      setHasMore(false);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 时间格式化函数
+  const formatTimeAgo = (date: Date): string => {
+    const now = new Date();
+    const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
+
+    if (diffInMinutes < 60) {
+      return `${diffInMinutes}分钟前`;
+    } else if (diffInMinutes < 60 * 24) {
+      const hours = Math.floor(diffInMinutes / 60);
+      return `${hours}小时前`;
+    } else {
+      const days = Math.floor(diffInMinutes / (60 * 24));
+      return `${days}天前`;
+    }
+  };
+
+  // 降级的mock数据
+  const getFallbackNews = (): NewsItem[] => [
+    {
+      title: "Россия и Китай подписали новое торговое соглашение",
+      translatedTitle: "俄罗斯与中国签署新的贸易协定",
+      source: "RT News",
+      time: "2小时前",
+      category: "经济",
+      heatScore: 9854,
+      summary: "双方在能源、制造业和农业科技领域达成全面合作伙伴关系，预计年贸易额将突破2000亿美元。",
+    },
+    {
+      title: "Технологический гигант представил новый искусственный интеллект",
+      translatedTitle: "科技巨头发布新型人工智能系统",
+      source: "TASS",
+      time: "3小时前",
+      category: "科技",
+      heatScore: 8721,
+      summary: "新一代AI系统在自然语言处理和图像识别方面取得重大突破，性能超越现有主流模型。",
+    },
+    {
+      title: "Москва объявила о новых мерах по защите климата",
+      translatedTitle: "莫斯科宣布新的气候保护措施",
+      source: "Russia Today",
+      time: "5小时前",
+      category: "社会",
+      heatScore: 6543,
+      summary: "俄罗斯政府计划到2030年减少40%碳排放，加大对可再生能源投资力度。",
+    },
+  ];
+
+  // 当类别改变时，重置页面并重新获取数据
+  useEffect(() => {
+    setPage(1);
+    fetchNews(1);
+  }, [activeCategory]);
 
   const loadMore = () => {
-    setIsLoading(true);
-    setTimeout(() => setIsLoading(false), 1500);
+    if (!isLoading && hasMore) {
+      const nextPage = page + 1;
+      setPage(nextPage);
+      fetchNews(nextPage);
+    }
   };
 
   return (
@@ -132,40 +187,63 @@ export default function NewsFeed() {
           ))}
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredNews.map((news, index) => (
-            <NewsCard key={`${news.title}-${index}`} {...news} index={index} />
-          ))}
-        </div>
+        {isLoading && news.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3, 4, 5, 6].map((_, index) => (
+              <div key={index} className="bg-cyber-dark/80 backdrop-blur-sm border border-cyber-gray rounded-xl overflow-hidden animate-pulse">
+                <div className="h-48 bg-cyber-gray/30" />
+                <div className="p-5">
+                  <div className="flex items-center gap-2 text-xs text-gray-500 mb-3">
+                    <div className="w-3 h-3 rounded-full bg-green-400" />
+                    <div className="w-20 h-3 bg-cyber-gray/50 rounded" />
+                    <span>•</span>
+                    <div className="w-16 h-3 bg-cyber-gray/50 rounded" />
+                  </div>
+                  <div className="w-full h-6 bg-cyber-gray/50 rounded mb-2" />
+                  <div className="w-4/5 h-5 bg-cyber-gray/50 rounded mb-3" />
+                  <div className="w-full h-12 bg-cyber-gray/50 rounded mb-4" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {news.map((item, index) => (
+              <NewsCard key={`${item.title}-${index}`} {...item} index={index} />
+            ))}
+          </div>
+        )}
 
-        <motion.div
-          className="flex justify-center mt-12"
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          transition={{ duration: 0.6 }}
-          viewport={{ once: true }}
-        >
-          <motion.button
-            onClick={loadMore}
-            disabled={isLoading}
-            className="px-8 py-4 bg-cyber-dark/80 border border-cyber-cyan/30 text-cyber-cyan font-semibold rounded-lg hover:bg-cyber-cyan/10 transition-all disabled:opacity-50"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+        {hasMore && (
+          <motion.div
+            className="flex justify-center mt-12"
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            transition={{ duration: 0.6 }}
+            viewport={{ once: true }}
           >
-            {isLoading ? (
-              <span className="flex items-center gap-2">
-                <motion.span
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="inline-block w-5 h-5 border-2 border-cyber-cyan border-t-transparent rounded-full"
-                />
-                加载中...
-              </span>
-            ) : (
-              "加载更多"
-            )}
-          </motion.button>
-        </motion.div>
+            <motion.button
+              onClick={loadMore}
+              disabled={isLoading}
+              className="px-8 py-4 bg-cyber-dark/80 border border-cyber-cyan/30 text-cyber-cyan font-semibold rounded-lg hover:bg-cyber-cyan/10 transition-all disabled:opacity-50"
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+            >
+              {isLoading ? (
+                <span className="flex items-center gap-2">
+                  <motion.span
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                    className="inline-block w-5 h-5 border-2 border-cyber-cyan border-t-transparent rounded-full"
+                  />
+                  加载中...
+                </span>
+              ) : (
+                "加载更多"
+              )}
+            </motion.button>
+          </motion.div>
+        )}
       </div>
     </section>
   );

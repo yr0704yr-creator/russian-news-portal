@@ -4,29 +4,44 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { TrendingUp, MessageCircle, Search, BarChart3, Sparkles } from "lucide-react";
 
-const telegramTrends = [
-  { topic: "能源危机", posts: "125.4K", growth: "+24%" },
-  { topic: "科技制裁", posts: "98.2K", growth: "+18%" },
-  { topic: "卢布汇率", posts: "87.6K", growth: "+12%" },
-  { topic: "军事演习", posts: "76.3K", growth: "+8%" },
-  { topic: "粮食出口", posts: "65.1K", growth: "+15%" },
-];
+interface TrendItem {
+  topic: string;
+  posts?: string;
+  views?: string;
+  queries?: string;
+  growth: string;
+}
 
-const vkTrends = [
-  { topic: "新能源汽车", views: "2.3M", growth: "+32%" },
-  { topic: "AI技术", views: "1.8M", growth: "+28%" },
-  { topic: "旅游攻略", views: "1.5M", growth: "+22%" },
-  { topic: "电影推荐", views: "1.2M", growth: "+15%" },
-  { topic: "美食教程", views: "980K", growth: "+19%" },
-];
+interface TrendsData {
+  telegram: TrendItem[];
+  vk: TrendItem[];
+  yandex: TrendItem[];
+}
 
-const yandexTrends = [
-  { topic: "天气预报", queries: "850K", growth: "+5%" },
-  { topic: "购房政策", queries: "720K", growth: "+25%" },
-  { topic: "教育改革", queries: "680K", growth: "+18%" },
-  { topic: "医疗改革", queries: "590K", growth: "+12%" },
-  { topic: "交通规划", queries: "520K", growth: "+8%" },
-];
+// 默认的mock数据，用于降级显示
+const defaultTrends: TrendsData = {
+  telegram: [
+    { topic: "能源危机", posts: "125.4K", growth: "+24%" },
+    { topic: "科技制裁", posts: "98.2K", growth: "+18%" },
+    { topic: "卢布汇率", posts: "87.6K", growth: "+12%" },
+    { topic: "军事演习", posts: "76.3K", growth: "+8%" },
+    { topic: "粮食出口", posts: "65.1K", growth: "+15%" },
+  ],
+  vk: [
+    { topic: "新能源汽车", views: "2.3M", growth: "+32%" },
+    { topic: "AI技术", views: "1.8M", growth: "+28%" },
+    { topic: "旅游攻略", views: "1.5M", growth: "+22%" },
+    { topic: "电影推荐", views: "1.2M", growth: "+15%" },
+    { topic: "美食教程", views: "980K", growth: "+19%" },
+  ],
+  yandex: [
+    { topic: "天气预报", queries: "850K", growth: "+5%" },
+    { topic: "购房政策", queries: "720K", growth: "+25%" },
+    { topic: "教育改革", queries: "680K", growth: "+18%" },
+    { topic: "医疗改革", queries: "590K", growth: "+12%" },
+    { topic: "交通规划", queries: "520K", growth: "+8%" },
+  ],
+};
 
 function TrendChart({ data }: { data: number[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -157,7 +172,56 @@ function TrendCard({
 }
 
 export default function Trending() {
-  const [activeSource, setActiveSource] = useState<"telegram" | "vk" | "yandex">("telegram");
+  const [activeSource, setActiveSource] = useState<"telegram" | "vk" | "yandex">('telegram');
+  const [trendsData, setTrendsData] = useState<TrendsData>(defaultTrends);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // 从API获取趋势数据
+  const fetchTrends = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/trends?platform=all');
+      if (!response.ok) throw new Error('Failed to fetch trends');
+      
+      const data = await response.json();
+      
+      // 如果API返回的数据结构与预期不符，使用默认数据
+      if (data.trends && data.trends.telegram && data.trends.vk && data.trends.yandex) {
+        setTrendsData(data.trends);
+      } else if (data.trends && Array.isArray(data.trends)) {
+        // 如果API返回的是数组，尝试转换为预期的格式
+        const formattedData = { ...defaultTrends };
+        data.trends.forEach((trend: any) => {
+          if (trend.platform && trend.keyword) {
+            const platform = trend.platform as keyof TrendsData;
+            if (formattedData[platform]) {
+              formattedData[platform].push({
+                topic: trend.keyword,
+                posts: trend.platform === 'telegram' ? `${(trend.volume / 1000).toFixed(1)}K` : undefined,
+                views: trend.platform === 'vk' ? `${(trend.volume / 1000000).toFixed(1)}M` : undefined,
+                queries: trend.platform === 'yandex' ? `${(trend.volume / 1000).toFixed(0)}K` : undefined,
+                growth: `+${Math.abs(trend.growth)}%`
+              });
+            }
+          }
+        });
+        setTrendsData(formattedData);
+      }
+    } catch (err) {
+      console.error('Error fetching trends:', err);
+      setError('获取趋势数据失败，显示默认数据');
+      // 保持使用默认数据
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // 组件挂载时获取数据
+  useEffect(() => {
+    fetchTrends();
+  }, []);
 
   return (
     <section className="py-20 px-4 relative">
@@ -215,26 +279,63 @@ export default function Trending() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <TrendCard
-            icon={MessageCircle}
-            title="Telegram 热词"
-            trends={telegramTrends}
-            color="from-cyber-cyan to-cyber-purple"
-          />
-          <TrendCard
-            icon={TrendingUp}
-            title="VK 趋势"
-            trends={vkTrends}
-            color="from-cyber-red to-cyber-purple"
-          />
-          <TrendCard
-            icon={Search}
-            title="Yandex 搜索"
-            trends={yandexTrends}
-            color="from-cyber-purple to-cyber-cyan"
-          />
-        </div>
+        {error && (
+          <div className="mb-8 p-4 bg-cyber-red/10 border border-cyber-red/30 rounded-lg text-center">
+            <p className="text-cyber-red text-sm">{error}</p>
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map((_, index) => (
+              <div key={index} className="bg-cyber-dark/80 backdrop-blur-sm border border-cyber-gray rounded-xl p-6 animate-pulse">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="w-12 h-12 rounded-lg bg-cyber-gray" />
+                  <div>
+                    <div className="w-24 h-6 bg-cyber-gray/50 rounded mb-1" />
+                    <div className="w-16 h-3 bg-cyber-gray/50 rounded" />
+                  </div>
+                </div>
+                <div className="w-full h-20 bg-cyber-gray/30 rounded mb-4" />
+                <div className="space-y-3">
+                  {[1, 2, 3, 4, 5].map((_, i) => (
+                    <div key={i} className="flex items-center justify-between p-3 bg-cyber-gray/50 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <div className="w-4 h-4 bg-cyber-gray/50 rounded-full" />
+                        <div className="w-24 h-4 bg-cyber-gray/50 rounded" />
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <div className="w-12 h-3 bg-cyber-gray/50 rounded" />
+                        <div className="w-8 h-3 bg-cyber-gray/50 rounded" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <TrendCard
+              icon={MessageCircle}
+              title="Telegram 热词"
+              trends={trendsData.telegram}
+              color="from-cyber-cyan to-cyber-purple"
+            />
+            <TrendCard
+              icon={TrendingUp}
+              title="VK 趋势"
+              trends={trendsData.vk}
+              color="from-cyber-red to-cyber-purple"
+            />
+            <TrendCard
+              icon={Search}
+              title="Yandex 搜索"
+              trends={trendsData.yandex}
+              color="from-cyber-purple to-cyber-cyan"
+            />
+          </div>
+        )}
 
         <motion.div
           className="mt-12 p-6 bg-cyber-dark/60 border border-cyber-gray rounded-xl"

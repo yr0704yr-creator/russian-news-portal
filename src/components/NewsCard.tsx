@@ -10,7 +10,7 @@ interface NewsCardProps {
   source: string;
   time: string;
   category: string;
- 热度: number;
+  heatScore: number;
   summary: string;
   imageUrl?: string;
   index: number;
@@ -22,7 +22,7 @@ export default function NewsCard({
   source,
   time,
   category,
-  热度,
+  heatScore,
   summary,
   imageUrl,
   index,
@@ -90,7 +90,7 @@ export default function NewsCard({
         style={{ transform: "translateZ(50px)" }}
       >
         {imageUrl && (
-          <div className="relative h-48 overflow-hidden">
+          <div className="relative h-40 sm:h-48 overflow-hidden">
             <div
               className="absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-110"
               style={{ backgroundImage: `url(${imageUrl})` }}
@@ -103,7 +103,7 @@ export default function NewsCard({
             </div>
             <div className="absolute top-4 right-4 flex items-center gap-1 px-3 py-1 bg-cyber-red/80 backdrop-blur-sm rounded-full">
               <TrendingUp className="w-3 h-3" />
-              <span className="text-xs font-mono">{热度}</span>
+              <span className="text-xs font-mono">{heatScore}</span>
             </div>
           </div>
         )}
